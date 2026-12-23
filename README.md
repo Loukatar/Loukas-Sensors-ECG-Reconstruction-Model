@@ -1,4 +1,4 @@
-# ECG Diagnosis on the NVIDIA Jetson Orin Nano
+[# ECG Diagnosis on the NVIDIA Jetson Orin Nano
 
 The script reads **one 10-second, 12-lead recording** from a file named **`test`**. The file is in the same WFDB format as PTB-XL: `test.hea` (header) plus `test.dat` (signal).
 
@@ -100,3 +100,4 @@ python3 quant_benchmark.py --models FP16,INT8  # only some models
 **Notes:**
 - **Use the full test set for AUROC/F1 you can compare with the PC.** `--limit` uses fewer recordings.
 - **If a model can't run** on the Jetson, for example INT8 kernels missing from its PyTorch version, it's reported as unavailable and the others still run.
+](url)
