@@ -1,0 +1,15 @@
+test_record 12 500 5000
+test_record.dat 16 1000.0(0)/mV 16 0 -85 23884 0 I
+test_record.dat 16 1000.0(0)/mV 16 0 40 16907 0 II
+test_record.dat 16 1000.0(0)/mV 16 0 125 58522 0 III
+test_record.dat 16 1000.0(0)/mV 16 0 22 44729 0 AVR
+test_record.dat 16 1000.0(0)/mV 16 0 -105 48633 0 AVL
+test_record.dat 16 1000.0(0)/mV 16 0 82 37964 0 AVF
+test_record.dat 16 1000.0(0)/mV 16 0 115 57761 0 V1
+test_record.dat 16 1000.0(0)/mV 16 0 260 28263 0 V2
+test_record.dat 16 1000.0(0)/mV 16 0 125 59505 0 V3
+test_record.dat 16 1000.0(0)/mV 16 0 20 56428 0 V4
+test_record.dat 16 1000.0(0)/mV 16 0 -40 43309 0 V5
+test_record.dat 16 1000.0(0)/mV 16 0 -120 26294 0 V6
+# source: PTB-XL ecg_id 160 (fold 10)
+# diagnosis: STTC
