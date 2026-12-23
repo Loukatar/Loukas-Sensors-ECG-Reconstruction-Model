@@ -1,103 +1,85 @@
-[# ECG Diagnosis on the NVIDIA Jetson Orin Nano
+# v1.0: Trained models
 
-The script reads **one 10-second, 12-lead recording** from a file named **`test`**. The file is in the same WFDB format as PTB-XL: `test.hea` (header) plus `test.dat` (signal).
+This release holds the trained models for [Loukas-Sensors-ECG-Reconstruction-Model](https://github.com/Loukatar/Loukas-Sensors-ECG-Reconstruction-Model). It's the final system from the thesis: a mask-aware 1-D U-Net that reconstructs missing ECG leads (run `sweep_v1_best`), followed by a ResNet1D-Wang classifier that diagnoses the five PTB-XL superclasses (NORM, MI, STTC, CD, HYP).
 
-For each condition, it reports:
-- the **likelihood**
-- a **prediction**: PRESENT or absent, using a threshold tuned on validation data
-- whether the prediction is **correct**, when you supply the true diagnosis
-- the **run time**
+The models are attached here rather than stored in the repository because each file is larger than GitHub's 25 MB upload limit for repository files.
 
-The conditions are:
+## Files
 
-| Code | Condition |
-|---|---|
-| NORM | Normal ECG |
-| MI | Myocardial infarction |
-| STTC | ST/T change |
-| CD | Conduction disturbance |
-| HYP | Hypertrophy |
+| File | Size | Precision | Runs on | Use it for |
+|---|---|---|---|---|
+| `ecg_deploy.pt` | 39.6 MB | FP32, non-quantised | GPU or CPU | **The reference model.** The notebook loads its final weights from this file. |
+| `ecg_fp32.pt` | 39.6 MB | FP32, exported | GPU or CPU | The exported 32-bit model |
+| `ecg_fp16.pt` | 19.8 MB | FP16 | GPU | **Recommended for deployment:** half the size, same accuracy |
+| `ecg_int8.pt` | 15.4 MB | INT8, post-training quantisation | CPU only | Smallest file. Loses accuracy as more leads go missing. |
 
-Everything here is produced by **sections 28.0, 28.1 and 29.0** of `project.ipynb`. Copy the whole folder to the Jetson.
+Each file is self-contained. It holds the U-Net, the classifier, the per-lead normalisation statistics, the decision thresholds (NORM 37%, MI 25%, STTC 44%, CD 35%, HYP 19%), the class names and the filter settings (0.5–40 Hz band-pass and 50 Hz notch).
 
-| File | What it is |
-|---|---|
-| `ecg_deploy.pt` | The **non-quantised** model as trained (U-Net + classifier), with normalisation, condition names, thresholds and the filter settings. The filter is included only if the models were trained on filtered signals. |
-| `ecg_fp32.pt`, `ecg_fp16.pt`, `ecg_int8.pt` | The **exported precision levels** (28.0). Each is self-contained and runs like the non-quantised model. |
-| `jetson_infer.py` | Tests one recording |
-| `quant_benchmark.py` + `test_package/` | The benchmark (28.1) and the frozen fold-10 test set it runs on |
-| `test.hea`, `test.dat` | The recording to test. For now it's one PTB-XL fold-10 record, written by 29.0. |
-| `calib_inputs.npy` | The data INT8 was calibrated on (training ECGs) |
-| `quantisation_results_pc.csv` | The PC's benchmark results |
+`ecg_deploy.pt` also contains the final weights for the notebook. Its `unet_state` is the final U-Net (the winner of the hyperparameter sweep, best epoch 93 of 100), and its `clf_state` is the final classifier.
 
-## Set up (once)
+## Installation
 
-- Flash or update **JetPack**.
-- Install **NVIDIA's PyTorch wheel for your JetPack version**.
-- Install the other packages:
+Download the files and put them in the repository's `jetson/` folder, next to `jetson_infer.py`. The scripts find the files by name, so don't rename them.
 
 ```bash
-pip3 install numpy scipy wfdb
+git clone https://github.com/Loukatar/Loukas-Sensors-ECG-Reconstruction-Model.git
+cd Loukas-Sensors-ECG-Reconstruction-Model/jetson
+for f in ecg_deploy.pt ecg_fp32.pt ecg_fp16.pt ecg_int8.pt; do
+  wget https://github.com/Loukatar/Loukas-Sensors-ECG-Reconstruction-Model/releases/download/v1.0/$f
+done
 ```
 
-## Run
+You only need the files you'll use. For example, `ecg_fp16.pt` alone is enough to run the demo on a GPU, and `ecg_deploy.pt` alone is enough for the notebook.
+
+## Quick test
 
 ```bash
-python3 jetson_infer.py                       # test the recording in ./test
-python3 jetson_infer.py --true STTC           # ... and check it against the known diagnosis
-python3 jetson_infer.py --missing V1,V2       # treat some leads as missing
-python3 jetson_infer.py --model ecg_int8.pt   # run an exported model (ecg_fp32 / fp16 / int8.pt)
-python3 jetson_infer.py --compare             # FP32 vs FP16 vs INT8 side by side
-python3 jetson_infer.py --input other_record   # a different WFDB record (or .npy / .csv)
-python3 jetson_infer.py --benchmark           # run time over 50 recordings
+cd jetson
+python3 jetson_infer.py --true STTC          # diagnose the demo recording (PTB-XL ecg_id 160)
+python3 jetson_infer.py --compare            # FP32 vs FP16 vs INT8 side by side
+python3 jetson_infer.py --model ecg_fp16.pt  # run one model
 ```
 
-**To test a new recording,** replace `test.hea` and `test.dat` with it, in the same format as PTB-XL. The sampling rate is read from the header, and the script resamples to 500 Hz if needed.
+To load the final weights in `project.ipynb`, run sections 1.0–15.0 first, then:
 
-**Example output:**
-
-```
-==============================================================================
-  ECG TEST: test
-==============================================================================
-  Recording       10.0 s at 500 Hz, 12 leads
-  Missing leads   none
-  True diagnosis  STTC
-
-  Condition                     Threshold  FP32 likelihood  Prediction    Actual
-  NORM  Normal ECG                    49%             6.2%    absent ✓    absent
-  MI    Myocardial infarction         23%             9.7%    absent ✓    absent
-  STTC  ST/T change                   43%            84.5%   PRESENT ✓   PRESENT
-  CD    Conduction disturbance        15%             4.1%    absent ✓    absent
-  HYP   Hypertrophy                   39%             2.5%    absent ✓    absent
-
-  FP32: predicted STTC  ->  CORRECT (5/5 conditions right)
-      run time 14.8 ms  (preprocessing 2.7 | reconstruction 9.2 | classification 2.9)  on cuda
-==============================================================================
+```python
+bundle = torch.load("jetson/ecg_deploy.pt", map_location=device, weights_only=False)
+model.load_state_dict(bundle["unet_state"])   # final U-Net
+clf.load_state_dict(bundle["clf_state"])      # final classifier
 ```
 
-**How to read it:**
-- **Likelihoods are independent per condition.** A recording can show several conditions, so they need not add up to 100%.
-- **INT8** runs on the CPU in PyTorch. FP16 gives the same results as FP32.
+## Performance
 
-## Benchmark: Non-quantised vs FP32 vs FP16 vs INT8
+PTB-XL fold 10 (1,118 records), macro AUROC by number of missing leads:
 
-This is the same test as notebook section 28.1, on the same frozen fold-10 test set with the same masks, at **every damage level (0–11 missing leads)**. For each of the 4 models it reports:
-- **Macro AUROC** at each damage level
-- **Macro F1** at each damage level
-- **The time to run the whole test**, plus the time per recording
-- **Size on disk**
+| Model | 0 missing | 6 missing | 11 missing | Jetson Orin Nano, per recording |
+|---|---|---|---|---|
+| Non-quantised (`ecg_deploy.pt`) | 0.9204 | 0.9126 | 0.8085 | 17.7 ms (GPU) |
+| FP32 | 0.9204 | 0.9126 | 0.8085 | 17.7 ms (GPU) |
+| FP16 | 0.9204 | 0.9126 | 0.8086 | 18.5 ms (GPU) |
+| INT8 | 0.9201 | 0.8956 | 0.6141 | 1,063 ms (CPU) |
 
-```bash
-pip3 install scikit-learn pandas               # once, in addition to the packages above
-python3 quant_benchmark.py                     # full test set (all 1118 recordings)
-python3 quant_benchmark.py --limit 200         # quicker run
-python3 quant_benchmark.py --models FP16,INT8  # only some models
+The AUROC figures are from the Jetson run; the PC gives the same results to within 0.0003. The repository's [README](https://github.com/Loukatar/Loukas-Sensors-ECG-Reconstruction-Model#readme) has the full results.
+
+## Requirements
+
+- **PyTorch 2.x.** The models were made with PyTorch 2.9.1 on the PC and tested with 2.14.1 on the Jetson. The INT8 file is TorchScript.
+- numpy, scipy and wfdb.
+- On the Jetson: NVIDIA's PyTorch wheel for your JetPack version.
+
+## Checksums (SHA-256)
+
+To check a download: `sha256sum ecg_*.pt` on Linux, or `Get-FileHash ecg_*.pt` in PowerShell.
+
+```
+675073a483bcb27bca307dfbb97c3d5b601b9b7cac9f8b0fa4205de2faca58fb  ecg_deploy.pt
+61db4f9d9f66997ca4bfc164db9b5ffe32623fe55f4583f8be24b4363fc4acc5  ecg_fp32.pt
+7e50f49833030109aa3f688c0616151a512e0472dd6eed2f781f3a91c802e239  ecg_fp16.pt
+1f0dffba6ba03666c03a8ff77eeeb1b7d8e7c7adb3c20f6ded31181d00a26ce7  ecg_int8.pt
 ```
 
-**Output:** it writes `quantisation_results_jetson.csv`. Compare it with `quantisation_results_pc.csv` from the PC.
+## Data and licence
 
-**Notes:**
-- **Use the full test set for AUROC/F1 you can compare with the PC.** `--limit` uses fewer recordings.
-- **If a model can't run** on the Jetson, for example INT8 kernels missing from its PyTorch version, it's reported as unavailable and the others still run.
-](url)
+The models were trained on **PTB-XL v1.0.1** (Wagner et al., 2020, *Scientific Data* 7, 154), available from [PhysioNet](https://physionet.org/content/ptb-xl/1.0.1/) under the CC BY 4.0 licence. They were trained and evaluated on a subset (the first 10,000 labelled records) with the official folds: 1–8 for training, 9 for validation and 10 for testing.
+
+> These models are a research project and are not a medical device. Don't use them for clinical decisions.
